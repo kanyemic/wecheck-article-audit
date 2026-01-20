@@ -23,6 +23,7 @@ const App = () => {
   const [viewState, setViewState] = useState<'input' | 'loading' | 'results' | 'preview'>('input');
   const [urlInput, setUrlInput] = useState('');
   const [segments, setSegments] = useState<ReviewSegment[]>([]);
+  const [errorMessage, setErrorMessage] = useState('');
   const [previewMode, setPreviewMode] = useState<'all' | 'accepted'>('all');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -92,10 +93,20 @@ const App = () => {
     if (!urlInput.trim()) return;
     
     setViewState('loading');
-    // Call Gemini API
-    const results = await analyzeArticle(urlInput);
-    setSegments(results);
-    setViewState('results');
+    setErrorMessage('');
+    try {
+      const results = await analyzeArticle(urlInput);
+      setSegments(results);
+      setViewState('results');
+    } catch (error) {
+      const message = String(error?.message || '');
+      if (message.includes('超时')) {
+        setErrorMessage('AI 处理超时了，请稍后再试或缩短内容。');
+      } else {
+        setErrorMessage(message || '审核失败，请稍后再试。');
+      }
+      setViewState('error');
+    }
   };
 
   const handleAccept = (id: string) => {
@@ -384,6 +395,22 @@ const App = () => {
     </div>
   );
 
+  const renderErrorView = () => (
+    <div className="flex-1 flex flex-col items-center justify-center p-8 animate-fade-in text-center bg-[#ededed]">
+      <div className="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center mb-4 text-gray-500">
+        <RefreshCw size={22} />
+      </div>
+      <h2 className="text-lg font-bold text-gray-900 mb-2">未能完成审核</h2>
+      <p className="text-xs text-gray-500 max-w-sm">{errorMessage}</p>
+      <button
+        onClick={() => setViewState('input')}
+        className="mt-5 px-4 h-10 bg-primary text-white rounded-lg text-sm font-bold shadow-md shadow-primary/20 active:bg-primary-dark transition-colors"
+      >
+        返回重试
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex flex-col h-screen bg-[#ededed] text-gray-900 font-sans overflow-hidden">
       {activeTab === TABS.AUDIT && (
@@ -392,6 +419,7 @@ const App = () => {
           {viewState === 'loading' && renderLoadingView()}
           {viewState === 'results' && renderResultsView()}
           {viewState === 'preview' && renderPreviewView()}
+          {viewState === 'error' && renderErrorView()}
         </>
       )}
       

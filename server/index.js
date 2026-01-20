@@ -100,7 +100,7 @@ const fetchArticleText = async (url) => {
   }
 };
 
-const MAX_INPUT_CHARS = 8000;
+const MAX_INPUT_CHARS = 4000;
 
 const truncateInput = (text) => {
   if (!text) return "";
@@ -111,6 +111,7 @@ const truncateInput = (text) => {
 const fetchDeepSeek = async (input) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
+  const startedAt = Date.now();
 
   try {
     const response = await fetch("https://api.deepseek.com/v1/chat/completions", {
@@ -136,6 +137,8 @@ const fetchDeepSeek = async (input) => {
     }
 
     const data = await response.json();
+    const elapsedMs = Date.now() - startedAt;
+    console.log("DeepSeek response time (ms):", elapsedMs);
     const content = data?.choices?.[0]?.message?.content || "";
     const jsonText = normalizeJson(content);
     try {
@@ -194,6 +197,7 @@ app.post("/api/audit", async (req, res) => {
       }
     }
 
+    console.log("Source text length:", sourceText.length);
     const raw = await fetchDeepSeek(sourceText);
     if (!Array.isArray(raw)) {
       throw new Error("Invalid DeepSeek response");
@@ -209,6 +213,10 @@ app.post("/api/audit", async (req, res) => {
     res.json({ segments });
   } catch (error) {
     console.error("AI Analysis Error:", error);
+    if (String(error?.message || "").includes("DeepSeek timeout")) {
+      res.status(504).json({ error: "AI 分析超时，请稍后再试或缩短内容" });
+      return;
+    }
     res.status(500).json({ error: "Analysis failed" });
   }
 });
