@@ -1,0 +1,5 @@
+{
+  "name": "WeCheck - Article Audit",
+  "description": "An AI-powered article auditing tool for WeChat Official Accounts, featuring spelling correction, tone polishing, and format optimization.",
+  "requestFramePermissions": []
+}

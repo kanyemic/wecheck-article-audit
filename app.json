@@ -1,0 +1,14 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "backgroundTextStyle": "light",
+    "navigationBarBackgroundColor": "#ededed",
+    "navigationBarTitleText": "WeCheck",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#ededed"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}
