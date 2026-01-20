@@ -20,14 +20,73 @@ import { TABS, MOCK_URL } from './constants';
 const App = () => {
   // State
   const [activeTab, setActiveTab] = useState(TABS.AUDIT);
-  const [viewState, setViewState] = useState<'input' | 'loading' | 'results'>('input');
+  const [viewState, setViewState] = useState<'input' | 'loading' | 'results' | 'preview'>('input');
   const [urlInput, setUrlInput] = useState('');
   const [segments, setSegments] = useState<ReviewSegment[]>([]);
+  const [previewMode, setPreviewMode] = useState<'all' | 'accepted'>('all');
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Computed Stats
   const pendingCount = segments.filter(s => s.status === ReviewStatus.PENDING).length;
+  const acceptedCount = segments.filter(s => s.status === ReviewStatus.ACCEPTED).length;
   const totalIssues = segments.length;
+
+  const escapeHtml = (value: string) =>
+    value
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+
+  const buildPreviewText = (items: ReviewSegment[]) =>
+    items
+      .map((item, index) => {
+        const header = `#${index + 1} [${item.type}]`;
+        return [
+          header,
+          `原文: ${item.originalText || ""}`,
+          `建议: ${item.suggestedText || ""}`,
+          `说明: ${item.description || ""}`,
+          "",
+        ].join("\n");
+      })
+      .join("\n");
+
+  const safeJson = (value: string) =>
+    JSON.stringify(value).replace(/</g, "\\u003c");
+
+  const openPreview = (mode: "all" | "accepted") => {
+    setPreviewMode(mode);
+    setViewState('preview');
+  };
+
+  const previewItems =
+    previewMode === "accepted"
+      ? segments.filter(s => s.status === ReviewStatus.ACCEPTED)
+      : segments;
+  const previewText = buildPreviewText(previewItems);
+  const previewTitle = previewMode === "accepted" ? "采纳后预览" : "预览对比";
+  const previewFilename = `audit-preview-${previewMode}-${new Date().toISOString().slice(0, 10)}.txt`;
+
+  const handleCopyPreview = async () => {
+    try {
+      await navigator.clipboard.writeText(previewText);
+      alert("已复制到剪贴板");
+    } catch {
+      alert("复制失败");
+    }
+  };
+
+  const handleDownloadPreview = () => {
+    const blob = new Blob([previewText], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = previewFilename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   
   const handleStartAudit = async () => {
     if (!urlInput.trim()) return;
@@ -218,15 +277,28 @@ const App = () => {
 
        {/* Floating Action Bar */}
        <div className="absolute bottom-[70px] z-30 w-full p-4 pointer-events-none">
-          <div className="flex gap-3 pointer-events-auto max-w-[480px] mx-auto">
-             <button className="flex-1 h-11 bg-white text-gray-900 rounded-lg font-bold text-sm shadow-md border border-gray-100 active:bg-gray-50 transition-colors flex items-center justify-center gap-2">
+          <div className="flex flex-col gap-2 pointer-events-auto max-w-[520px] mx-auto">
+             <div className="flex gap-3">
+             <button
+               className="flex-1 h-11 bg-white text-gray-900 rounded-lg font-bold text-sm shadow-md border border-gray-100 active:bg-gray-50 transition-colors flex items-center justify-center gap-2"
+               onClick={() => openPreview("all")}
+             >
                 <Eye size={18} />
                 预览
              </button>
+             <button
+               className="flex-1 h-11 bg-white text-gray-900 rounded-lg font-bold text-sm shadow-md border border-gray-100 active:bg-gray-50 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+               onClick={() => openPreview("accepted")}
+               disabled={acceptedCount === 0}
+             >
+                <Eye size={18} />
+                采纳后预览
+             </button>
+             </div>
              {pendingCount > 0 && (
                 <button 
                   onClick={handleAcceptAll}
-                  className="flex-[2] h-11 bg-primary text-white rounded-lg font-bold text-sm shadow-md shadow-primary/20 active:bg-primary-dark transition-colors flex items-center justify-center gap-2"
+                  className="flex-1 h-11 bg-primary text-white rounded-lg font-bold text-sm shadow-md shadow-primary/20 active:bg-primary-dark transition-colors flex items-center justify-center gap-2"
                 >
                    <CheckCheck size={18} />
                    一键采纳 ({pendingCount})
@@ -237,6 +309,81 @@ const App = () => {
     </div>
   );
 
+  const renderPreviewView = () => (
+    <div className="flex flex-col h-full bg-[#ededed]">
+      <header className="sticky top-0 z-30 w-full glass-effect border-b border-gray-200/50 transition-all">
+        <div className="flex items-center justify-between px-4 h-[50px]">
+          <button
+            onClick={() => setViewState('results')}
+            className="flex size-10 items-center justify-start text-gray-900 -ml-2"
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <h2 className="text-base font-bold text-gray-900">{previewTitle}</h2>
+          <div className="flex size-10 items-center justify-end">
+            <button className="text-gray-900">
+              <Menu size={22} />
+            </button>
+          </div>
+        </div>
+
+        <div className="px-4 pb-3">
+          <div className="relative flex w-full items-center rounded-lg bg-white border-none shadow-sm h-9 overflow-hidden">
+            <div className="pl-3 pr-2 text-gray-400">
+              <LinkIcon size={14} />
+            </div>
+            <input
+              className="flex-1 w-full bg-transparent border-none text-xs text-gray-600 focus:ring-0 h-9 px-0 truncate"
+              readOnly
+              value={urlInput || "（未提供）"}
+            />
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 overflow-y-auto w-full p-4 pb-32 space-y-3">
+        {previewItems.length === 0 && (
+          <div className="bg-white rounded-xl shadow-sm p-8 text-center text-sm text-gray-500">
+            暂无可预览内容
+          </div>
+        )}
+        {previewItems.map((item, index) => (
+          <div key={item.id} className="bg-white rounded-xl shadow-sm p-4 space-y-3">
+            <div className="text-sm font-bold text-gray-900">#{index + 1} {item.type}</div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div className="text-xs text-gray-400 mb-1">原文</div>
+                <div className="text-sm text-gray-700 whitespace-pre-wrap">{item.originalText}</div>
+              </div>
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+                <div className="text-xs text-gray-400 mb-1">建议</div>
+                <div className="text-sm text-gray-700 whitespace-pre-wrap">{item.suggestedText}</div>
+              </div>
+            </div>
+            <div className="text-xs text-gray-500 whitespace-pre-wrap">{item.description}</div>
+          </div>
+        ))}
+      </main>
+
+      <div className="absolute bottom-[70px] z-30 w-full p-4 pointer-events-none">
+        <div className="flex gap-3 pointer-events-auto max-w-[520px] mx-auto">
+          <button
+            onClick={handleCopyPreview}
+            className="flex-1 h-11 bg-white text-gray-900 rounded-lg font-bold text-sm shadow-md border border-gray-100 active:bg-gray-50 transition-colors"
+          >
+            复制
+          </button>
+          <button
+            onClick={handleDownloadPreview}
+            className="flex-1 h-11 bg-primary text-white rounded-lg font-bold text-sm shadow-md shadow-primary/20 active:bg-primary-dark transition-colors"
+          >
+            导出
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex flex-col h-screen bg-[#ededed] text-gray-900 font-sans overflow-hidden">
       {activeTab === TABS.AUDIT && (
@@ -244,6 +391,7 @@ const App = () => {
           {viewState === 'input' && renderInputView()}
           {viewState === 'loading' && renderLoadingView()}
           {viewState === 'results' && renderResultsView()}
+          {viewState === 'preview' && renderPreviewView()}
         </>
       )}
       
